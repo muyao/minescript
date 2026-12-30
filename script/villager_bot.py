@@ -1,7 +1,9 @@
 r"""villager_bot
-Usage: \script/villager_bot <enchantment> <level> <axe_slot>
-`\script/villager_bot minecraft:mending 1 2`: get mending (axe in slot 3)
-`\script/villager_bot minecraft:sharpness 5 8`: get sharpness 5 (axe in slot 9)
+Usage: \script/villager_bot <axe_slot> <enchantment1> <level1 [enchantment2]
+[level2 [...] [...]]>
+`\script/villager_bot 2 minecraft:mending 1`: get mending (axe in slot 3)
+`\script/villager_bot 8 minecraft:sharpness 5 minecraft:smite 5`: get sharpness
+5 or smite 5 (axe in slot 9)
 """
 
 import java as j
@@ -77,7 +79,18 @@ def get_latency(mc) -> int:
     return player_info.getLatency()
 
 
-def check_trades(mc, offers: list, enchantment: str, level: int) -> int:
+def is_right_enchantment(holder, enchs, wanted: list[tuple[str, int]]):
+    for ench, lvl in wanted:
+        if holder.getRegisteredName() == ench and enchs.getLevel(holder) == lvl:
+            return True
+    return False
+
+
+def check_trades(
+    mc,
+    offers: list,
+    wanted: list[tuple[str, int]],
+) -> int:
     """
     Checks if villager offers correct enchantment.
     Returns matching trade index, or -1 if not found (and closes the UI).
@@ -88,10 +101,7 @@ def check_trades(mc, offers: list, enchantment: str, level: int) -> int:
             result = offer.getResult()
             enchantments = EnchantmentHelper.getEnchantmentsForCrafting(result)
             for holder in enchantments.keySet():
-                if (
-                    holder.getRegisteredName() == enchantment
-                    and enchantments.getLevel(holder) == level
-                ):
+                if is_right_enchantment(holder, enchantments, wanted):
                     found = True
                     return index
     finally:
@@ -188,9 +198,21 @@ def wait_job() -> None:
         )[0]
 
 
-def main(enchantment: str, level: int, axe_slot: int) -> None:
+def main() -> None:
     mc = Minecraft.getInstance()
     lectern = m.player_get_targeted_block()
+
+    try:
+        axe_slot = int(sys.argv[1])
+        wanted_enchantments = sys.argv[2 : len(sys.argv)]
+        wanted_enchantments = [
+            (p[0], int(p[1]))
+            for p in list(zip(*[iter(wanted_enchantments)] * 2))
+        ]  # ["a", "1", "b", "2"] -> [("a", 1), ("b", 2)]
+    except IndexError:
+        raise ValueError("Run \\help script/villager_bot")
+    except ValueError:
+        raise ValueError("Run \\help script/villager_bot")
 
     # 1. Initial checks
     ## 1.1 Check targeted block
@@ -272,7 +294,7 @@ def main(enchantment: str, level: int, axe_slot: int) -> None:
             raise UINotOpenedError(UI_NOT_OPENED_MSG)
 
         ## 7.2 Check trades
-        trade_index = check_trades(mc, offers, enchantment, level)
+        trade_index = check_trades(mc, offers, wanted_enchantments)
 
     # 8. Buy book when done
     if not buy_offer(mc, trade_index, latency):
@@ -283,4 +305,4 @@ def main(enchantment: str, level: int, axe_slot: int) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
+    main()
