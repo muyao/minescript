@@ -52,43 +52,20 @@ Minecraft = j.JavaClass("net.minecraft.client.Minecraft")
 
 
 def wait_latency(latency: int) -> None:
+    """Pauses script until server and client both caught up."""
     time.sleep((DELAY_MULT_LATENCY * latency + DELAY_MULT_TICK * 50) / 1000)
 
 
-def open_ui() -> None:
-    # Open villager UI
-    try:
-        villager = m.entities(
-            type=VILLAGER_TYPE,
-            sort="nearest",
-            max_distance=MAX_SEARCH_DISTANCE,
-        )[0]
-    except IndexError:
-        raise VillagerNotFoundError(VILLAGER_NOT_FOUND_MSG)
-
-    villager_x, villager_y, villager_z = villager.position
-    m.player_look_at(villager_x, villager_y + VILLAGER_EYE_HEIGHT, villager_z)
-    try:
-        m.player_press_use(True)
-    finally:
-        m.player_press_use(False)
-
-
 def get_latency(mc) -> int:
+    """Gets player's ping."""
     conn = mc.getConnection()
     player = mc.player
     player_info = conn.getPlayerInfo(player.getUUID())
     return player_info.getLatency()
 
 
-def check_trades(mc, enchantment: str, level: int) -> bool:
-    menu = mc.player.containerMenu
-
-    try:
-        offers = menu.getOffers()
-    except JavaException:
-        raise UINotOpenedError(UI_NOT_OPENED_MSG)
-
+def check_trades(mc, offers: list, enchantment: str, level: int) -> bool:
+    """Checks if villager offers correct enchantment."""
     try:
         for offer in offers:
             result = offer.getResult()
@@ -107,6 +84,7 @@ def check_trades(mc, enchantment: str, level: int) -> bool:
 
 
 def break_block(x: int, y: int, z: int, slot: int) -> None:
+    """Breaks block at (x, y, z) with tool."""
     m.player_inventory_select_slot(slot)
     start_block = m.getblock(x, y, z)
     try:
@@ -117,15 +95,10 @@ def break_block(x: int, y: int, z: int, slot: int) -> None:
         m.player_press_attack(False)
 
 
-def place_lectern(slot: int) -> None:
-    m.player_inventory_select_slot(slot)
-    try:
-        m.player_press_use(True)
-    finally:
-        m.player_press_use(False)
-
-
-def find_lectern_in_inventory(inventory: list) -> int:
+def find_lectern_in_hotbar(inventory: list) -> int:
+    """Returns hotbar slot of lectern, or raises LecternNotFoundError if no
+    lectern found.
+    """
     for item_stack in inventory:
         if item_stack.item == LECTERN_NAME and item_stack.slot <= 8:
             return item_stack.slot
@@ -133,6 +106,7 @@ def find_lectern_in_inventory(inventory: list) -> int:
 
 
 def wait_job() -> None:
+    """Pauses script until villager gets job."""
     villager = m.entities(
         type=VILLAGER_TYPE,
         sort="nearest",
@@ -149,49 +123,94 @@ def wait_job() -> None:
         )[0]
 
 
-def reroll_trades(
-    mc,
-    lectern_pos: tuple[int, int, int],
-    axe_slot: int,
-) -> None:
-    x, y, z = lectern_pos
-    m.player_look_at(x + 0.5, y + 0.25, z + 0.5)
-    if not m.player_get_targeted_block().type.startswith(LECTERN_NAME):
-        raise WrongTargetedBlockError(NO_LECTERN_TARGETED_MSG)
-
-    break_block(x, y, z, axe_slot)
-
-    lectern_slot = -1
-    while lectern_slot == -1:
-        try:
-            lectern_slot = find_lectern_in_inventory(m.player_inventory())
-        except LecternNotFountError:
-            time.sleep(POLL_INTERVAL)
-
-    place_lectern(lectern_slot)
-
-
 def main(enchantment: str, level: int, axe_slot: int) -> None:
     mc = Minecraft.getInstance()
-
     lectern = m.player_get_targeted_block()
+
+    # 0. Initial checks
+    ## 0.1 Check targeted block
     if not lectern.type.startswith(LECTERN_NAME):
         raise WrongTargetedBlockError(WRONG_TARGETED_BLOCK_MSG)
 
-    find_lectern_in_inventory(m.player_inventory())  # Initial check
+    ## 0.2 Check hotbar
+    find_lectern_in_hotbar(m.player_inventory())
 
     successful = False
 
     while not successful:
-        latency = get_latency(mc)  # Player ping
+        # 1. Get player ping
+        latency = get_latency(mc)
 
-        reroll_trades(mc, lectern.position, axe_slot)
+        # 2. Break lectern
+        ## 2.1 Look at where lectern is
+        x, y, z = lectern.position
+        m.player_look_at(x + 0.5, y + 0.25, z + 0.5)
+
+        ## 2.2 Check if looking at lectern
+        if not m.player_get_targeted_block().type.startswith(LECTERN_NAME):
+            raise WrongTargetedBlockError(NO_LECTERN_TARGETED_MSG)
+
+        ## 2.3 Break lectern
+        break_block(x, y, z, axe_slot)
+
+        ## 2.4 Wait for lectern to be picked up
+        lectern_slot = -1
+        while lectern_slot == -1:
+            try:
+                lectern_slot = find_lectern_in_hotbar(m.player_inventory())
+            except LecternNotFountError:
+                time.sleep(POLL_INTERVAL)
+
+        # 3. Place lectern
+        m.player_inventory_select_slot(lectern_slot)
+        try:
+            m.player_press_use(True)
+        finally:
+            m.player_press_use(False)
+
+        # 4. Waits
         wait_latency(latency)
         wait_job()
-        open_ui()
-        wait_latency(latency)
-        successful = check_trades(mc, enchantment, level)
 
+        # 5. Open villager UI
+        ## 5.1 Check if villager exists
+        try:
+            villager = m.entities(
+                type=VILLAGER_TYPE,
+                sort="nearest",
+                max_distance=MAX_SEARCH_DISTANCE,
+            )[0]
+        except IndexError:
+            raise VillagerNotFoundError(VILLAGER_NOT_FOUND_MSG)
+
+        ## 5.2 Look at villager
+        villager_x, villager_y, villager_z = villager.position
+        m.player_look_at(
+            villager_x, villager_y + VILLAGER_EYE_HEIGHT, villager_z
+        )
+
+        ## 5.3 Click at villager
+        try:
+            m.player_press_use(True)
+        finally:
+            m.player_press_use(False)
+
+        ## 5.4 Wait for UI to open
+        wait_latency(latency)
+
+        # 6. Check trades
+        ## 6.1 Check if UI actually opened
+        try:
+            offers = mc.player.containerMenu.getOffers()
+        except JavaException:
+            raise UINotOpenedError(UI_NOT_OPENED_MSG)
+
+        ## 6.2 Check trades
+        successful = check_trades(mc, offers, enchantment, level)
+
+    # TODO: 7. Buy book when done
+
+    # 8. Close game
     mc.stop()
 
 
