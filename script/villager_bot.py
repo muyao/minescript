@@ -6,7 +6,9 @@ Usage: \script/villager_bot <axe_slot> <enchantment1> <level1 [enchantment2]
 5 or smite 5 (axe in slot 9)
 """
 
+import datetime
 import java as j
+import math
 import minescript as m
 import sys
 import time
@@ -199,6 +201,8 @@ def wait_job() -> None:
 
 
 def main() -> None:
+    start_time = time.monotonic()
+
     mc = Minecraft.getInstance()
     lectern = m.player_get_targeted_block()
 
@@ -301,6 +305,13 @@ def main() -> None:
         print(TRADE_UNAVAILABLE_MSG)
 
     # 9. Close game
+    m.log(
+        f"Finished after {
+            datetime.timedelta(
+                seconds=math.floor(time.monotonic() - start_time)
+            )
+        }"
+    )
     mc.stop()
 
 
