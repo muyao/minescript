@@ -42,7 +42,7 @@ class WrongTargetedBlockError(Exception):
         super().__init__(*args)
 
 
-class LecternNotFountError(Exception):
+class LecternNotFoundError(Exception):
     def __init__(self, *args: object) -> None:
         super().__init__(*args)
 
@@ -167,7 +167,7 @@ def find_lectern_in_hotbar(inventory: list) -> int:
     for item_stack in inventory:
         if item_stack.item == LECTERN_NAME and item_stack.slot <= 8:
             return item_stack.slot
-    raise LecternNotFountError("No lectern found in hotbar")
+    raise LecternNotFoundError("No lectern found in hotbar")
 
 
 def wait_job() -> None:
@@ -224,7 +224,7 @@ def main(enchantment: str, level: int, axe_slot: int) -> None:
         while lectern_slot == -1:
             try:
                 lectern_slot = find_lectern_in_hotbar(m.player_inventory())
-            except LecternNotFountError:
+            except LecternNotFoundError:
                 time.sleep(POLL_INTERVAL)
 
         # 4. Place lectern
