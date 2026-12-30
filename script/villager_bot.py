@@ -20,9 +20,11 @@ VILLAGER_NOT_FOUND_MSG = "No villager found"
 UI_NOT_OPENED_MSG = "Failed to open villager UI"
 WRONG_TARGETED_BLOCK_MSG = "Start with a lectern targeted"
 NO_LECTERN_TARGETED_MSG = "Lectern no longer targeted"
+TRADE_UNAVAILABLE_MSG = "Could not buy offer (invalid index or out of stock)"
 POLL_INTERVAL = 0.02
 PROFESSION_NAME = "minecraft:librarian"
 LECTERN_NAME = "minecraft:lectern"
+RESULT_SLOT = 2
 
 
 class VillagerNotFoundError(Exception):
@@ -49,6 +51,17 @@ EnchantmentHelper = j.JavaClass(
     "net.minecraft.world.item.enchantment.EnchantmentHelper"
 )
 Minecraft = j.JavaClass("net.minecraft.client.Minecraft")
+SelectTradePacket = j.JavaClass(
+    "net.minecraft.network.protocol.game.ServerboundSelectTradePacket"
+)
+
+# Minecraft 26.1+ uses ContainerInput; 1.21.x uses ClickType
+try:
+    ContainerInput = j.JavaClass("net.minecraft.world.inventory.ContainerInput")
+    ClickType = None
+except JavaException:
+    ContainerInput = None
+    ClickType = j.JavaClass("net.minecraft.world.inventory.ClickType")
 
 
 def wait_latency(latency: int) -> None:
@@ -64,10 +77,14 @@ def get_latency(mc) -> int:
     return player_info.getLatency()
 
 
-def check_trades(mc, offers: list, enchantment: str, level: int) -> bool:
-    """Checks if villager offers correct enchantment."""
+def check_trades(mc, offers: list, enchantment: str, level: int) -> int:
+    """
+    Checks if villager offers correct enchantment.
+    Returns matching trade index, or -1 if not found (and closes the UI).
+    """
+    found = False
     try:
-        for offer in offers:
+        for index, offer in enumerate(offers):
             result = offer.getResult()
             enchantments = EnchantmentHelper.getEnchantmentsForCrafting(result)
             for holder in enchantments.keySet():
@@ -75,12 +92,60 @@ def check_trades(mc, offers: list, enchantment: str, level: int) -> bool:
                     holder.getRegisteredName() == enchantment
                     and enchantments.getLevel(holder) == level
                 ):
-                    return True
-
+                    found = True
+                    return index
     finally:
-        mc.player.closeContainer()
+        if not found:
+            mc.player.closeContainer()
 
-    return False
+    return -1
+
+
+def buy_offer(mc, trade_idx: int, latency: int) -> bool:
+    """Selects the matching offer, buys it, and closes UI."""
+    player = mc.player
+    conn = mc.getConnection()
+    menu = player.containerMenu
+    offers = menu.getOffers()
+
+    try:
+        if trade_idx < 0 or trade_idx >= offers.size():
+            return False
+        if offers.get(trade_idx).isOutOfStock():
+            return False
+
+        # Select the offer (same sequence as MerchantScreen)
+        menu.setSelectionHint(trade_idx)
+        menu.tryMoveItems(trade_idx)
+        conn.send(SelectTradePacket(trade_idx))
+
+        # Shift-click the result slot (slot 2) into the inventory
+        if ContainerInput is not None:
+            mc.gameMode.handleContainerInput(
+                menu.containerId,
+                RESULT_SLOT,
+                0,
+                ContainerInput.QUICK_MOVE,
+                player,
+            )
+        else:
+            assert ClickType is not None, (
+                "If you see this message then something has gone terribly "
+                "wrong."
+            )
+
+            mc.gameMode.handleInventoryMouseClick(
+                menu.containerId,
+                RESULT_SLOT,
+                0,
+                ClickType.QUICK_MOVE,
+                player,
+            )
+
+        wait_latency(latency)
+        return True
+    finally:
+        player.closeContainer()
 
 
 def break_block(x: int, y: int, z: int, slot: int) -> None:
@@ -96,9 +161,9 @@ def break_block(x: int, y: int, z: int, slot: int) -> None:
 
 
 def find_lectern_in_hotbar(inventory: list) -> int:
-    """Returns hotbar slot of lectern, or raises LecternNotFoundError if no
-    lectern found.
     """
+    Returns hotbar slot of lectern, or raises LecternNotFoundError if no
+    lectern found."""
     for item_stack in inventory:
         if item_stack.item == LECTERN_NAME and item_stack.slot <= 8:
             return item_stack.slot
@@ -127,33 +192,34 @@ def main(enchantment: str, level: int, axe_slot: int) -> None:
     mc = Minecraft.getInstance()
     lectern = m.player_get_targeted_block()
 
-    # 0. Initial checks
-    ## 0.1 Check targeted block
+    # 1. Initial checks
+    ## 1.1 Check targeted block
     if not lectern.type.startswith(LECTERN_NAME):
         raise WrongTargetedBlockError(WRONG_TARGETED_BLOCK_MSG)
 
-    ## 0.2 Check hotbar
+    ## 1.2 Check hotbar
     find_lectern_in_hotbar(m.player_inventory())
 
-    successful = False
+    trade_index = -1
+    latency = 0
 
-    while not successful:
-        # 1. Get player ping
+    while trade_index == -1:
+        # 2. Get player ping
         latency = get_latency(mc)
 
-        # 2. Break lectern
-        ## 2.1 Look at where lectern is
+        # 3. Break lectern
+        ## 3.1 Look at where lectern is
         x, y, z = lectern.position
         m.player_look_at(x + 0.5, y + 0.25, z + 0.5)
 
-        ## 2.2 Check if looking at lectern
+        ## 3.2 Check if looking at lectern
         if not m.player_get_targeted_block().type.startswith(LECTERN_NAME):
             raise WrongTargetedBlockError(NO_LECTERN_TARGETED_MSG)
 
-        ## 2.3 Break lectern
+        ## 3.3 Break lectern
         break_block(x, y, z, axe_slot)
 
-        ## 2.4 Wait for lectern to be picked up
+        ## 3.4 Wait for lectern to be picked up
         lectern_slot = -1
         while lectern_slot == -1:
             try:
@@ -161,19 +227,19 @@ def main(enchantment: str, level: int, axe_slot: int) -> None:
             except LecternNotFountError:
                 time.sleep(POLL_INTERVAL)
 
-        # 3. Place lectern
+        # 4. Place lectern
         m.player_inventory_select_slot(lectern_slot)
         try:
             m.player_press_use(True)
         finally:
             m.player_press_use(False)
 
-        # 4. Waits
+        # 5. Waits
         wait_latency(latency)
         wait_job()
 
-        # 5. Open villager UI
-        ## 5.1 Check if villager exists
+        # 6. Open villager UI
+        ## 6.1 Check if villager exists
         try:
             villager = m.entities(
                 type=VILLAGER_TYPE,
@@ -183,34 +249,36 @@ def main(enchantment: str, level: int, axe_slot: int) -> None:
         except IndexError:
             raise VillagerNotFoundError(VILLAGER_NOT_FOUND_MSG)
 
-        ## 5.2 Look at villager
+        ## 6.2 Look at villager
         villager_x, villager_y, villager_z = villager.position
         m.player_look_at(
             villager_x, villager_y + VILLAGER_EYE_HEIGHT, villager_z
         )
 
-        ## 5.3 Click at villager
+        ## 6.3 Click at villager
         try:
             m.player_press_use(True)
         finally:
             m.player_press_use(False)
 
-        ## 5.4 Wait for UI to open
+        ## 6.4 Wait for UI to open
         wait_latency(latency)
 
-        # 6. Check trades
-        ## 6.1 Check if UI actually opened
+        # 7. Check trades
+        ## 7.1 Check if UI actually opened
         try:
             offers = mc.player.containerMenu.getOffers()
         except JavaException:
             raise UINotOpenedError(UI_NOT_OPENED_MSG)
 
-        ## 6.2 Check trades
-        successful = check_trades(mc, offers, enchantment, level)
+        ## 7.2 Check trades
+        trade_index = check_trades(mc, offers, enchantment, level)
 
-    # TODO: 7. Buy book when done
+    # 8. Buy book when done
+    if not buy_offer(mc, trade_index, latency):
+        print(TRADE_UNAVAILABLE_MSG)
 
-    # 8. Close game
+    # 9. Close game
     mc.stop()
 
 
