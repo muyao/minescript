@@ -14,12 +14,12 @@ import sys
 import time
 from minescript_runtime import JavaException
 
+from helper.delay import wait_latency, get_latency
+
 
 MAX_SEARCH_DISTANCE = 5
 VILLAGER_TYPE = "entity.minecraft.villager"
 VILLAGER_EYE_HEIGHT = 1.62
-DELAY_MULT_LATENCY = 2
-DELAY_MULT_TICK = 3
 VILLAGER_NOT_FOUND_MSG = "No villager found"
 UI_NOT_OPENED_MSG = "Failed to open villager UI"
 WRONG_TARGETED_BLOCK_MSG = "Start with a lectern targeted"
@@ -66,19 +66,6 @@ try:
 except JavaException:
     ContainerInput = None
     ClickType = j.JavaClass("net.minecraft.world.inventory.ClickType")
-
-
-def wait_latency(latency: int) -> None:
-    """Pauses script until server and client both caught up."""
-    time.sleep((DELAY_MULT_LATENCY * latency + DELAY_MULT_TICK * 50) / 1000)
-
-
-def get_latency(mc) -> int:
-    """Gets player's ping."""
-    conn = mc.getConnection()
-    player = mc.player
-    player_info = conn.getPlayerInfo(player.getUUID())
-    return player_info.getLatency()
 
 
 def is_right_enchantment(holder, enchs, wanted: list[tuple[str, int]]):
