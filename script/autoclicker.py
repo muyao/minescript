@@ -1,6 +1,6 @@
 r"""afk_hit
-Usage: \script/afk_hit <attack_speed>
-`\script/afk_hit 1.6`: swings at sword attack speed.
+Usage: \script/autoclicker <left|right> <cps>
+`\script/autoclicker left 1.6`: swings at sword attack speed.
 """
 
 import java as j
@@ -8,12 +8,20 @@ import sys
 import time
 
 from helper.delay import wait_latency, get_latency
-from helper.click import left_click
+from helper.click import left_click, right_click
 
 
 def main() -> None:
     try:
-        interval = 1 / float(sys.argv[1])
+        if sys.argv[1] == "left":
+            def action():
+                left_click()
+        elif sys.argv[1] == "right":
+            def action():
+                right_click()
+        else:
+            raise ValueError()
+        interval = 1 / float(sys.argv[2])
     except ValueError:
         raise ValueError("Run \\help script/afk_hit")
     except ZeroDivisionError:
@@ -23,7 +31,7 @@ def main() -> None:
     mc = Minecraft.getInstance()
 
     while True:
-        left_click()
+        action()
         time.sleep(interval)
         wait_latency(get_latency(mc))
 
