@@ -15,6 +15,7 @@ import time
 from minescript_runtime import JavaException
 
 from helper.delay import wait_latency, get_latency
+from helper.click import right_click
 
 
 MAX_SEARCH_DISTANCE = 5
@@ -242,10 +243,7 @@ def main() -> None:
 
         # 4. Place lectern
         m.player_inventory_select_slot(lectern_slot)
-        try:
-            m.player_press_use(True)
-        finally:
-            m.player_press_use(False)
+        right_click()
 
         # 5. Waits
         wait_latency(latency)
@@ -269,10 +267,7 @@ def main() -> None:
         )
 
         ## 6.3 Click at villager
-        try:
-            m.player_press_use(True)
-        finally:
-            m.player_press_use(False)
+        right_click()
 
         ## 6.4 Wait for UI to open
         wait_latency(latency)
