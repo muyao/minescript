@@ -48,7 +48,6 @@ def break_leaf_litter(x: int, y: int, z: int, block: str) -> None:
 
 def main() -> None:
     while True:
-        p_yo, p_po = m.player_orientation()
         p_x, p_y, p_z = map(floor, m.player_position())
 
         block_region = m.get_block_region(
@@ -74,8 +73,6 @@ def main() -> None:
                     block: str = block_region.get_block(x, y, z)
                     if block is not None and block.startswith(LEAF_LITTER_TYPE):
                         break_leaf_litter(x, y, z, block)
-
-        m.player_set_orientation(p_yo, p_po)
 
         time.sleep(INTERVAL)
 
