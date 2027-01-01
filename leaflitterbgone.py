@@ -4,7 +4,6 @@ Usage: \leaflitterbgone
 """
 
 import minescript as m
-import time
 from math import floor
 
 from helper.click import left_click
@@ -17,7 +16,6 @@ FACING_SOUTH = "facing=south"
 FACING_EAST = "facing=east"
 FACING_WEST = "facing=west"
 REACH = 4.5
-INTERVAL = 0.5
 
 
 def break_leaf_litter(x: int, y: int, z: int, block: str) -> None:
@@ -73,8 +71,6 @@ def main() -> None:
                     block: str = block_region.get_block(x, y, z)
                     if block is not None and block.startswith(LEAF_LITTER_TYPE):
                         break_leaf_litter(x, y, z, block)
-
-        time.sleep(INTERVAL)
 
 
 if __name__ == "__main__":
