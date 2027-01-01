@@ -3,8 +3,9 @@ Usage: \leaflitterbgone
 `\leaflitterbgone`: remove all leaf litter
 """
 
+import math
 import minescript as m
-from math import floor
+import random
 
 from helper.click import left_click
 from helper.delay import wait_tick
@@ -33,8 +34,10 @@ def break_leaf_litter(x: int, y: int, z: int, block: str) -> None:
 
     # Check if actually looking at leaf litter
     targ_block = m.player_get_targeted_block(REACH)
-    if targ_block is not None and not targ_block.type.startswith(
-        LEAF_LITTER_TYPE
+    if (
+        targ_block is None
+        or targ_block is not None
+        and not targ_block.type.startswith(LEAF_LITTER_TYPE)
     ):
         return
     if m.player_get_targeted_entity(REACH) is not None:
@@ -43,34 +46,93 @@ def break_leaf_litter(x: int, y: int, z: int, block: str) -> None:
     left_click()
     wait_tick()
 
+    return
+
+
+def get_next_idx(
+    ll_pos: list[tuple[int, int, int]],
+    x: int,
+    y: int,
+    z: int,
+) -> int:
+
+    next_pos = x - 1, y, z
+    if next_pos in ll_pos:
+        return ll_pos.index(next_pos)
+    next_pos = x, y, z - 1
+    if next_pos in ll_pos:
+        return ll_pos.index(next_pos)
+    next_pos = x + 1, y, z
+    if next_pos in ll_pos:
+        return ll_pos.index(next_pos)
+    next_pos = x, y, z + 1
+    if next_pos in ll_pos:
+        return ll_pos.index(next_pos)
+    next_pos = x - 1, y, z - 1
+    if next_pos in ll_pos:
+        return ll_pos.index(next_pos)
+    next_pos = x - 1, y, z + 1
+    if next_pos in ll_pos:
+        return ll_pos.index(next_pos)
+    next_pos = x + 1, y, z - 1
+    if next_pos in ll_pos:
+        return ll_pos.index(next_pos)
+    next_pos = x + 1, y, z + 1
+    if next_pos in ll_pos:
+        return ll_pos.index(next_pos)
+
+    return -1
+
 
 def main() -> None:
     while True:
-        p_x, p_y, p_z = map(floor, m.player_position())
+        p_x, p_y, p_z = m.player_position()
 
         block_region = m.get_block_region(
             (
-                floor(p_x - REACH),
-                floor(p_y - REACH),
-                floor(p_z - REACH),
+                math.floor(p_x - REACH),
+                math.floor(p_y - REACH),
+                math.floor(p_z - REACH),
             ),
             (
-                floor(p_x + REACH),
-                floor(p_y + REACH),
-                floor(p_z + REACH),
+                math.floor(p_x + REACH),
+                math.floor(p_y + REACH),
+                math.floor(p_z + REACH),
             ),
         )
 
         # Iterate through region and find leaf litter to break
-        range_x = range(floor(p_x - REACH), floor(p_x + REACH + 1))
-        range_y = range(floor(p_y - REACH), floor(p_y + REACH + 1))
-        range_z = range(floor(p_z - REACH), floor(p_z + REACH + 1))
-        for x in range_x:
-            for y in range_y:
-                for z in range_z:
+        leaf_litter_pos: list[tuple[int, int, int]] = []
+        leaf_litter_block: list[str] = []
+        for x in range(math.floor(p_x - REACH), math.floor(p_x + REACH + 1)):
+            for y in range(
+                math.floor(p_y - REACH), math.floor(p_y + REACH + 1)
+            ):
+                for z in range(
+                    math.floor(p_z - REACH), math.floor(p_z + REACH + 1)
+                ):
                     block: str = block_region.get_block(x, y, z)
                     if block is not None and block.startswith(LEAF_LITTER_TYPE):
-                        break_leaf_litter(x, y, z, block)
+                        leaf_litter_pos.append((x, y, z))
+                        leaf_litter_block.append(block)
+
+        next_idx = -1
+        while len(leaf_litter_block) > 0:
+            p_x, p_y, p_z = m.player_position()
+
+            idx = (
+                random.randint(0, len(leaf_litter_block) - 1)
+                if next_idx == -1
+                else next_idx
+            )
+            x, y, z = leaf_litter_pos[idx]
+
+            break_leaf_litter(x, y, z, leaf_litter_block[idx])
+
+            del leaf_litter_pos[idx]
+            del leaf_litter_block[idx]
+
+            next_idx = get_next_idx(leaf_litter_pos, x, y, z)
 
 
 if __name__ == "__main__":
