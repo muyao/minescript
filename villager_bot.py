@@ -1,9 +1,9 @@
 r"""villager_bot
-Usage: \script/villager_bot <axe_slot> <enchantment1> <level1 [enchantment2]
-[level2 [...] [...]]>
-`\script/villager_bot 2 minecraft:mending 1`: get mending (axe in slot 3)
-`\script/villager_bot 8 minecraft:sharpness 5 minecraft:smite 5`: get sharpness
-5 or smite 5 (axe in slot 9)
+Usage: \villager_bot <axe_slot> <enchantment1> <level1 [<enchantment2>
+<level2 [...]>]>
+`\villager_bot 2 minecraft:mending 1`: get mending (axe in slot 3)
+`\villager_bot 8 minecraft:sharpness 5 minecraft:smite 5`: get sharpness 5 or
+smite 5 (axe in slot 9)
 """
 
 import datetime
@@ -30,6 +30,7 @@ POLL_INTERVAL = 0.02
 PROFESSION_NAME = "minecraft:librarian"
 LECTERN_NAME = "minecraft:lectern"
 RESULT_SLOT = 2
+WRONG_ARGS_MSG = "Run \\help villager_bot"
 
 
 class VillagerNotFoundError(Exception):
@@ -202,9 +203,9 @@ def main() -> None:
             for p in list(zip(*[iter(wanted_enchantments)] * 2))
         ]  # ["a", "1", "b", "2"] -> [("a", 1), ("b", 2)]
     except IndexError:
-        raise ValueError("Run \\help script/villager_bot")
+        raise ValueError(WRONG_ARGS_MSG)
     except ValueError:
-        raise ValueError("Run \\help script/villager_bot")
+        raise ValueError(WRONG_ARGS_MSG)
 
     # 1. Initial checks
     ## 1.1 Check targeted block

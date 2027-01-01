@@ -1,6 +1,6 @@
 r"""afk_hit
-Usage: \script/autoclicker <left|right> <cps> [wait_latency?=false]
-`\script/autoclicker left 1.6`: swings at sword attack speed.
+Usage: \autoclicker <left|right> <cps> [wait_latency?=false]
+`\autoclicker left 1.6`: swings at sword attack speed.
 """
 
 import java as j
@@ -9,6 +9,9 @@ import time
 
 from helper.delay import wait_latency, get_latency
 from helper.click import left_click, right_click
+
+
+WRONG_ARGS_MSG = "Run \\help autoclicker"
 
 
 def main() -> None:
@@ -25,16 +28,16 @@ def main() -> None:
             raise ValueError()
         interval = 1 / float(sys.argv[2])
     except ValueError:
-        raise ValueError("Run \\help script/afk_hit")
+        raise ValueError(WRONG_ARGS_MSG)
     except ZeroDivisionError:
-        raise ValueError("Run \\help script/afk_hit")
+        raise ValueError(WRONG_ARGS_MSG)
 
     try:
         should_wait = bool(sys.argv[3])
     except IndexError:
         should_wait = False
     except ValueError:
-        raise ValueError("Run \\help script/afk_hit")
+        raise ValueError(WRONG_ARGS_MSG)
 
     Minecraft = j.JavaClass("net.minecraft.client.Minecraft")
     mc = Minecraft.getInstance()
